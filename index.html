@@ -625,6 +625,10 @@
           <span class="setting-label">Last synced</span>
           <span class="setting-val" id="last-synced">Never</span>
         </div>
+        <div class="setting-row" style="cursor:pointer" onclick="resetKeepSavings()">
+          <span class="setting-label" style="color:var(--red)">♻️ Reset all data (keep savings)</span>
+          <span class="setting-val">Danger</span>
+        </div>
         <div class="setting-row" style="cursor:pointer" onclick="clearData()">
           <span class="setting-label" style="color:var(--red)">🗑 Clear all local data</span>
           <span class="setting-val">Danger</span>
@@ -3160,6 +3164,39 @@ function exportCSV() {
   a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));
   a.download='my-finance-export.csv'; a.click();
   showToast('CSV downloaded!');
+}
+// Fresh start: wipes entries, projects, suppliers and client payments on ALL devices,
+// but keeps savings (cash balance carried over as one opening balance, gold & silver untouched),
+// plus categories, budgets, savings goal and the sync link. Downloads a full backup first.
+async function resetKeepSavings() {
+  if (!confirm('Reset ALL data on every device?\n\nDeleted: all entries, transfers, CEK projects, suppliers and client payments.\nKept: cash savings balance, gold, silver, savings goal, budgets, categories and sync settings.\n\nA backup file will download first.')) return;
+  if (!confirm('Are you sure? This cannot be undone from inside the app.')) return;
+  // 1. Get the newest data from the cloud first, so nothing from other devices is missed
+  if (state.sheetsUrl) { showToast('Fetching latest data...'); await pullAndMerge(false); }
+  // 2. Full backup of everything as it is right now
+  try {
+    const a=document.createElement('a');
+    a.href=URL.createObjectURL(new Blob([JSON.stringify(state,null,1)],{type:'application/json'}));
+    a.download='my-finance-backup-'+new Date().toISOString().slice(0,10)+'.json'; a.click();
+  } catch(e) {}
+  // 3. Carry the cash savings balance over as a single opening balance
+  const cash = getCashSavingsTotal();
+  const today = new Date().toISOString().split('T')[0];
+  const del = state.deletedIds;
+  // 4. Tombstone everything being removed so sync with other devices doesn't bring it back
+  state.entries.forEach(e=>del.push(e.id));
+  state.clientPayments.forEach(cp=>del.push(cp.id));
+  state.cashSavingsAdjustments.forEach(a=>del.push(a.id));
+  state.cekProjects.forEach(p=>{ del.push(p.id); (p.suppliers||[]).forEach(s=>{ del.push(s.id); (s.payments||[]).forEach(pay=>del.push(pay.id)); }); });
+  state.deletedIds = Array.from(new Set(del.filter(Boolean)));
+  state.entries=[]; state.clientPayments=[]; state.cekProjects=[];
+  state.cashSavingsAdjustments = cash!==0 ? [{ id:'reset_'+Date.now().toString(36), amount:cash, date:today, note:'Opening balance (carried over at reset)' }] : [];
+  state.activeProjectId=null; state.activeSupplierId=null;
+  // 5. Save and push the clean state to the cloud
+  saveState();
+  if (state.sheetsUrl) await pushStateToCloud();
+  renderAll();
+  showToast('✅ Reset done — savings kept ('+fmt(cash)+' cash)');
 }
 function clearData() {
   if (!confirm('This clears ALL data on THIS DEVICE ONLY (does not affect your Google Sheets cloud backup or other devices). Continue?')) return;
