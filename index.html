@@ -1,6 +1,9 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<meta http-equiv="Pragma" content="no-cache">
+<meta http-equiv="Expires" content="0">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -225,6 +228,22 @@
   ::-webkit-scrollbar{width:0}
   .contact-pick-btn{flex:0 0 auto;margin-left:6px;padding:0 12px;border-radius:10px;border:1px solid var(--accent);background:transparent;color:var(--accent);font-size:13px;font-weight:600;cursor:pointer;height:42px}
   .contact-pick-wrap{display:flex;align-items:center}
+  .debt-row{padding:12px 0;border-bottom:1px solid rgba(255,255,255,.06)}
+  .debt-row:last-child{border-bottom:none}
+  .debt-top{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+  .debt-name{font-size:14px;font-weight:600}
+  .debt-reason{font-size:11px;color:var(--text3);margin-top:2px}
+  .debt-left{font-size:16px;font-weight:700;color:var(--red);text-align:right;white-space:nowrap}
+  .debt-left.done{color:var(--green)}
+  .debt-of{font-size:10px;color:var(--text3);text-align:right}
+  .debt-bar{height:6px;background:var(--bg3);border-radius:4px;margin:8px 0 6px;overflow:hidden}
+  .debt-bar>div{height:100%;background:var(--green);border-radius:4px}
+  .debt-actions{display:flex;gap:8px;justify-content:flex-end}
+  .debt-btn{border:1px solid var(--accent);background:rgba(108,99,255,.1);color:var(--accent);border-radius:8px;padding:5px 12px;font-size:12px;font-weight:700;font-family:inherit;cursor:pointer}
+  .debt-btn.ghost{border-color:rgba(255,255,255,.12);background:transparent;color:var(--text2)}
+  .debt-hist{font-size:12px;color:var(--text2);padding:6px 0 2px;display:none}
+  .debt-hist.open{display:block}
+  .debt-hist div{display:flex;justify-content:space-between;padding:3px 0}
 </style>
 </head>
 <body>
@@ -263,6 +282,11 @@
         </div>
         <button onclick="showPage('add');setFormType('transfer')" style="border:1px solid var(--accent);background:rgba(108,99,255,.1);color:var(--accent);border-radius:var(--radius-sm);padding:8px 14px;font-size:12px;font-weight:700;font-family:inherit;cursor:pointer">+ Transfer</button>
       </div>
+      <div class="sec-header">
+        <span class="sec-title">💳 Debts <span id="h-debt-total" style="color:var(--red);text-transform:none;letter-spacing:0"></span></span>
+        <span class="sec-link" onclick="openDebtModal()">+ Add debt</span>
+      </div>
+      <div class="card" style="padding:4px 16px;margin-bottom:12px" id="debt-list"></div>
       <div class="sec-header"><span class="sec-title">Budget alerts</span></div>
       <div id="alert-list"></div>
       <div class="sec-header">
@@ -299,7 +323,12 @@
             <option value="Personal">👤 Personal</option>
             <option value="CEK">🏗️ CEK Business</option>
             <option value="CashSavings">💵 Cash Savings</option>
+            <option value="Debt">💳 Pay a debt</option>
           </select>
+        </div>
+        <div class="form-group" id="t-debt-group" style="display:none">
+          <label class="form-label">Which debt</label>
+          <select class="form-input" id="t-debt" onchange="onTransferAccountChange()"></select>
         </div>
         <div class="transfer-visual">
           <div class="transfer-box from" id="t-box-from">
@@ -624,6 +653,10 @@
           <span class="setting-val" id="total-entries">0</span>
         </div>
         <div class="setting-row">
+          <span class="setting-label">App version</span>
+          <span class="setting-val" id="app-version">—</span>
+        </div>
+        <div class="setting-row">
           <span class="setting-label">Last synced</span>
           <span class="setting-val" id="last-synced">Never</span>
         </div>
@@ -740,6 +773,41 @@
     </div>
     <button class="submit-btn" onclick="saveProject()">Save project</button>
     <button class="btn-secondary" onclick="closeModal('newproject-modal')">Cancel</button>
+  </div>
+</div>
+
+<!-- DEBT MODAL -->
+<div class="modal-overlay" id="debt-modal" onclick="closeModal('debt-modal',event)">
+  <div class="modal-sheet">
+    <div class="modal-handle"></div>
+    <div class="modal-title" id="debt-modal-title">Add debt</div>
+    <div class="form-group">
+      <label class="form-label">I owe money to</label>
+      <input type="text" class="form-input" id="d-name" placeholder="e.g. Bank, Georges, supplier name...">
+    </div>
+    <div class="form-group">
+      <label class="form-label">Amount ($)</label>
+      <input type="number" inputmode="decimal" class="form-input amount-input" id="d-amount" placeholder="0">
+    </div>
+    <div class="form-group">
+      <label class="form-label">Reason</label>
+      <input type="text" class="form-input" id="d-reason" placeholder="e.g. Car loan, borrowed for materials...">
+    </div>
+    <div class="form-group">
+      <label class="form-label">Date</label>
+      <input type="date" class="form-input" id="d-date">
+    </div>
+    <div class="form-group" id="d-into-group">
+      <label class="form-label">Did the borrowed money go into an account?</label>
+      <select class="form-input" id="d-into">
+        <option value="">No — just track what I owe</option>
+        <option value="Personal">Yes — into 👤 Personal (adds income)</option>
+        <option value="CEK">Yes — into 🏗️ CEK Business (adds income)</option>
+        <option value="CashSavings">Yes — into 💵 Cash Savings</option>
+      </select>
+    </div>
+    <button class="submit-btn" onclick="saveDebt()" id="d-save-btn">Add debt</button>
+    <button class="btn-secondary" onclick="closeModal('debt-modal')">Cancel</button>
   </div>
 </div>
 
@@ -909,11 +977,11 @@ const DEFAULT_PERSONAL_EXP_CATS = [
   {n:'celine',i:'👩'},{n:'baby',i:'👶'},{n:'Yasmine',i:'🌸'},
   {n:'coffeshop',i:'☕'},{n:'having fun',i:'🎢'},{n:'Padel',i:'🎾'},
   {n:'travel',i:'✈️'},{n:'car maintenance',i:'🚗'},{n:'insurances',i:'🛡️'},
-  {n:'cash savings',i:'💰'},{n:'unknown',i:'❓'}
+  {n:'cash savings',i:'💰'},{n:'debt payment',i:'💳'},{n:'unknown',i:'❓'}
 ];
 const DEFAULT_PERSONAL_INC_CATS = [
   {n:'salary',i:'💼'},{n:'freelance',i:'💻'},{n:'bonus',i:'🎯'},
-  {n:'transfer from CEK',i:'🔄'},{n:'gift received',i:'🎁'},{n:'other income',i:'💰'}
+  {n:'transfer from CEK',i:'🔄'},{n:'gift received',i:'🎁'},{n:'loan received',i:'🏦'},{n:'other income',i:'💰'}
 ];
 const DEFAULT_CEK_EXP_CATS = [
   {n:'materials',i:'🧱'},{n:'labor',i:'👷'},{n:'transport',i:'🚛'},
@@ -921,11 +989,11 @@ const DEFAULT_CEK_EXP_CATS = [
   {n:'cleaning',i:'🧹'},{n:'subcontractor',i:'🤝'},{n:'permits',i:'📋'},
   {n:'design fees',i:'📐'},{n:'salaries',i:'💰'},{n:'maintenance',i:'🔧'},
   {n:'tiles',i:'🪟'},{n:'aluminum',i:'🪨'},{n:'plumbing',i:'🔩'},
-  {n:'project expense',i:'📦'},{n:'transfer to personal',i:'🔄'},{n:'other CEK',i:'❓'}
+  {n:'project expense',i:'📦'},{n:'transfer to personal',i:'🔄'},{n:'debt payment',i:'💳'},{n:'other CEK',i:'❓'}
 ];
 const DEFAULT_CEK_INC_CATS = [
   {n:'project payment',i:'🏗️'},{n:'advance payment',i:'💵'},{n:'final payment',i:'✅'},
-  {n:'consultation',i:'💼'},{n:'material sale',i:'📦'},{n:'transfer from personal',i:'🔄'},{n:'other CEK income',i:'💰'}
+  {n:'consultation',i:'💼'},{n:'material sale',i:'📦'},{n:'transfer from personal',i:'🔄'},{n:'loan received',i:'🏦'},{n:'other CEK income',i:'💰'}
 ];
 
 // ─── STATE ────────────────────────────────────────────────────────────────────
@@ -940,6 +1008,7 @@ let state = {
   clientPayments: [], // {id, client, project, amount, date, description}
   goldPurchases: [],  // {id, weight, paid, date, note}
   silverPurchases: [],// {id, weight, paid, date, note}
+  debts: [],           // {id, name, amount, reason, date} — money I owe; paid via Transfer → "Pay a debt"
   cashSavingsAdjustments: [], // {id, amount, date, note} — positive=deposit via transfer, negative=withdrawal via transfer
   budgets: {
     personal: { 'eating out':600,'supermarket':600,'invitation':200,'gifts':200,'clothes':150,'diesel':250,'gym':300,'healthcare':200,'personal care':100,'families':200,'home expenses':200,'home repair':200,'mobile':75,'charity':50,'celine':800,'baby':300,'Yasmine':200,'coffeshop':100,'having fun':100,'Padel':100,'travel':500,'car maintenance':100,'insurances':458 }
@@ -1001,6 +1070,7 @@ function loadState() {
     if (!state.goldPurchases) state.goldPurchases = [];
     if (!state.silverPurchases) state.silverPurchases = [];
     if (!state.cashSavingsAdjustments) state.cashSavingsAdjustments = [];
+    if (!state.debts) state.debts = [];
     if (!state.deletedIds) state.deletedIds = [];
     if (!state.lastModified) state.lastModified = 0;
     if (!state.budgets.personal) state.budgets.personal = state.budgets.personal || {};
@@ -1116,6 +1186,7 @@ function renderHome() {
   set('h-cexp', fmt(ce), 'yellow');
   set('h-cnet', fmt(ci-ce), ''); document.getElementById('h-cnet').style.color=(ci-ce)>=0?'var(--green)':'var(--red)';
   document.getElementById('h-transfers').textContent = fmt(transfers);
+  renderDebts();
 
   // Alerts — personal only (exclude transfer categories from budget tracking)
   const catTotals = {};
@@ -2448,12 +2519,29 @@ function setFormType(type) {
 const ACCOUNT_LABELS = {
   'CEK': '🏗️ CEK Business',
   'Personal': '👤 Personal',
-  'CashSavings': '💵 Cash Savings'
+  'CashSavings': '💵 Cash Savings',
+  'Debt': '💳 Debt'
 };
 
 function onTransferAccountChange() {
   const from = document.getElementById('t-from').value;
   const to = document.getElementById('t-to').value;
+  const isDebt = to==='Debt';
+  document.getElementById('t-debt-group').style.display = isDebt ? 'block' : 'none';
+  if (isDebt) {
+    const sel = document.getElementById('t-debt');
+    const keep = sel.value;
+    const open = (state.debts||[]).filter(d=>getDebtRemaining(d)>0.0001);
+    sel.innerHTML = open.length ? open.map(d=>`<option value="${d.id}">${escapeHtmlD(d.name)} — ${fmt(getDebtRemaining(d))} left</option>`).join('') : '<option value="">No open debts — add one on the Home page</option>';
+    if (keep && open.some(d=>d.id===keep)) sel.value = keep;
+    const d = getDebt(sel.value);
+    document.getElementById('t-box-from-name').textContent = ACCOUNT_LABELS[from];
+    document.getElementById('t-box-to-name').textContent = d ? '💳 '+d.name : '💳 Debt';
+    document.getElementById('t-explainer').textContent = d
+      ? `Pays ${d.name} from ${ACCOUNT_LABELS[from]} — recorded as a "debt payment" expense there, and the debt goes down. ${fmt(getDebtRemaining(d))} left to pay.`
+      : 'Add a debt on the Home page first.';
+    return;
+  }
   if (from===to) {
     // Auto-pick a different "to" account so you can never transfer to the same account
     const options = ['CEK','Personal','CashSavings'].filter(a=>a!==from);
@@ -2616,6 +2704,7 @@ function saveTransfer() {
   const fromAccount = document.getElementById('t-from').value;
   const toAccount = document.getElementById('t-to').value;
   if (fromAccount===toAccount) { showToast('Pick two different accounts',true); return; }
+  if (toAccount==='Debt') { payDebt(amount, fromAccount); return; }
 
   const reason = document.getElementById('t-reason').value.trim();
   const project = document.getElementById('t-project').value.trim();
@@ -2885,6 +2974,7 @@ function mergeState(local, remote) {
   merged.goldPurchases = mergeArraysById(local.goldPurchases, remote.goldPurchases, deletedIds).filter(e=>!deletedIds.includes(e.id));
   merged.silverPurchases = mergeArraysById(local.silverPurchases, remote.silverPurchases, deletedIds).filter(e=>!deletedIds.includes(e.id));
   merged.cashSavingsAdjustments = mergeArraysById(local.cashSavingsAdjustments, remote.cashSavingsAdjustments, deletedIds).filter(e=>!deletedIds.includes(e.id));
+  merged.debts = mergeArraysById(local.debts, remote.debts, deletedIds).filter(e=>!deletedIds.includes(e.id));
   merged.cekProjects = mergeProjects(local.cekProjects, remote.cekProjects, deletedIds).filter(p=>!deletedIds.includes(p.id));
   merged.projects = mergeStringArrays(local.projects, remote.projects);
   merged.suppliers = mergeStringArrays(local.suppliers, remote.suppliers);
@@ -3188,10 +3278,11 @@ async function resetKeepSavings() {
   // 4. Tombstone everything being removed so sync with other devices doesn't bring it back
   state.entries.forEach(e=>del.push(e.id));
   state.clientPayments.forEach(cp=>del.push(cp.id));
+  (state.debts||[]).forEach(d=>del.push(d.id));
   state.cashSavingsAdjustments.forEach(a=>del.push(a.id));
   state.cekProjects.forEach(p=>{ del.push(p.id); (p.suppliers||[]).forEach(s=>{ del.push(s.id); (s.payments||[]).forEach(pay=>del.push(pay.id)); }); });
   state.deletedIds = Array.from(new Set(del.filter(Boolean)));
-  state.entries=[]; state.clientPayments=[]; state.cekProjects=[];
+  state.entries=[]; state.clientPayments=[]; state.cekProjects=[]; state.debts=[];
   state.cashSavingsAdjustments = cash!==0 ? [{ id:'reset_'+Date.now().toString(36), amount:cash, date:today, note:'Opening balance (carried over at reset)' }] : [];
   state.activeProjectId=null; state.activeSupplierId=null;
   // 5. Save and push the clean state to the cloud
@@ -3252,6 +3343,153 @@ function addContactButtons(root) {
 }
 new MutationObserver(()=>addContactButtons()).observe(document.body,{childList:true,subtree:true});
 addContactButtons();
+
+// ─── AUTO-UPDATE ──────────────────────────────────────────────────────────────
+// iPhone home-screen apps can keep an old copy of the app. On open (and when switching back
+// to the app) we fetch the live file, bypassing the cache, and reload if the version changed.
+const APP_VERSION = '2026-12-04.4';
+try { document.getElementById('app-version').textContent = APP_VERSION; } catch(e) {}
+async function checkForAppUpdate() {
+  try {
+    const res = await fetch(location.pathname.replace(/[^/]*$/,'')+'index.html?ts='+Date.now(), {cache:'no-store'});
+    if (!res.ok) return;
+    const m = (await res.text()).match(/const APP_VERSION = '([^']+)'/);
+    if (m && m[1] !== APP_VERSION) {
+      const key = 'reloadedFor_'+m[1];
+      if (sessionStorage.getItem(key)) return;   // avoid reload loops
+      sessionStorage.setItem(key,'1');
+      location.replace(location.pathname+'?v='+encodeURIComponent(m[1]));
+    }
+  } catch(e) {}
+}
+checkForAppUpdate();
+document.addEventListener('visibilitychange',()=>{ if (document.visibilityState==='visible') checkForAppUpdate(); });
+
+// ─── DEBTS ────────────────────────────────────────────────────────────────────
+// A debt is what I owe someone. Paying it = Transfer → "Pay a debt": the money leaves the chosen
+// account (expense "debt payment" on Personal/CEK, or a withdrawal from Cash Savings), tagged with debtId.
+// Paid / remaining are always calculated from those records, so editing or deleting a payment updates the debt.
+function escapeHtmlD(t){ return String(t||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function getDebt(id){ return (state.debts||[]).find(d=>d.id===id); }
+function getDebtPayments(d) {
+  const list = [];
+  state.entries.filter(e=>e.debtId===d.id && e.type==='expense').forEach(e=>list.push({date:e.date, amount:e.amount, from:e.account}));
+  (state.cashSavingsAdjustments||[]).filter(a=>a.debtId===d.id && a.amount<0).forEach(a=>list.push({date:a.date, amount:-a.amount, from:'CashSavings'}));
+  return list.sort((a,b)=>(a.date<b.date?1:-1));
+}
+function getDebtPaid(d){ return getDebtPayments(d).reduce((s,p)=>s+p.amount,0); }
+function getDebtRemaining(d){ return Math.max(0,(d.amount||0)-getDebtPaid(d)); }
+
+function renderDebts() {
+  const el = document.getElementById('debt-list'); if (!el) return;
+  const debts = (state.debts||[]).slice().sort((a,b)=>(getDebtRemaining(b)>0)-(getDebtRemaining(a)>0) || (a.date<b.date?1:-1));
+  const total = debts.reduce((s,d)=>s+getDebtRemaining(d),0);
+  document.getElementById('h-debt-total').textContent = debts.length ? '· '+fmt(total)+' left' : '';
+  if (!debts.length) { el.innerHTML = '<div style="text-align:center;color:var(--text2);font-size:13px;padding:12px">No debts 🎉 &nbsp;Tap “+ Add debt” to track one.</div>'; return; }
+  el.innerHTML = debts.map(d=>{
+    const paid = getDebtPaid(d), left = getDebtRemaining(d), pct = d.amount>0 ? Math.min(100,paid/d.amount*100) : 100;
+    const pays = getDebtPayments(d);
+    const hist = pays.length ? pays.map(p=>`<div><span>${p.date||''} · from ${ACCOUNT_LABELS[p.from]||p.from}</span><span style="color:var(--green)">−${fmt(p.amount)}</span></div>`).join('') : '<div><span>No payments yet</span></div>';
+    return `<div class="debt-row">
+      <div class="debt-top">
+        <div><div class="debt-name">${escapeHtmlD(d.name)}</div><div class="debt-reason">${escapeHtmlD(d.reason||'')}${d.date?' · '+d.date:''}</div></div>
+        <div><div class="debt-left ${left<=0.0001?'done':''}">${left<=0.0001?'✅ Paid':fmt(left)}</div><div class="debt-of">paid ${fmt(paid)} of ${fmt(d.amount)}</div></div>
+      </div>
+      <div class="debt-bar"><div style="width:${pct}%"></div></div>
+      <div class="debt-actions">
+        <button class="debt-btn ghost" onclick="toggleDebtHist('${d.id}')">History (${pays.length})</button>
+        <button class="debt-btn ghost" onclick="openDebtModal('${d.id}')">Edit</button>
+        ${left>0.0001?`<button class="debt-btn" onclick="startDebtPayment('${d.id}')">Pay</button>`:''}
+      </div>
+      <div class="debt-hist" id="dh-${d.id}">${hist}</div>
+    </div>`;
+  }).join('');
+}
+function toggleDebtHist(id){ const e=document.getElementById('dh-'+id); if (e) e.classList.toggle('open'); }
+
+let editingDebtId = null;
+function openDebtModal(id) {
+  editingDebtId = id || null;
+  const d = id ? getDebt(id) : null;
+  document.getElementById('debt-modal-title').textContent = d ? 'Edit debt' : 'Add debt';
+  document.getElementById('d-save-btn').textContent = d ? 'Save changes' : 'Add debt';
+  document.getElementById('d-name').value = d ? d.name : '';
+  document.getElementById('d-amount').value = d ? d.amount : '';
+  document.getElementById('d-reason').value = d ? (d.reason||'') : '';
+  document.getElementById('d-date').value = d ? (d.date||'') : new Date().toISOString().split('T')[0];
+  document.getElementById('d-into').value = '';
+  document.getElementById('d-into-group').style.display = d ? 'none' : 'block';
+  // Delete button only when editing
+  let del = document.getElementById('d-del-btn');
+  if (!del) { del = document.createElement('button'); del.id='d-del-btn'; del.className='btn-secondary'; del.style.color='var(--red)'; del.textContent='🗑 Delete this debt'; del.onclick=()=>deleteDebt(editingDebtId); document.querySelector('#debt-modal .modal-sheet').appendChild(del); }
+  del.style.display = d ? 'block' : 'none';
+  document.getElementById('debt-modal').classList.add('open');
+}
+function saveDebt() {
+  const name = document.getElementById('d-name').value.trim();
+  const amount = parseFloat(document.getElementById('d-amount').value);
+  const reason = document.getElementById('d-reason').value.trim();
+  const date = document.getElementById('d-date').value || new Date().toISOString().split('T')[0];
+  if (!name) { showToast('Who do you owe?',true); return; }
+  if (!amount || amount<=0) { showToast('Enter a valid amount',true); return; }
+  if (editingDebtId) {
+    const d = getDebt(editingDebtId); if (!d) return;
+    Object.assign(d,{name,amount,reason,date});
+    saveState(); closeModal('debt-modal'); renderAll(); showToast('Debt updated'); return;
+  }
+  const id = 'debt_'+Date.now().toString(36)+Math.random().toString(36).slice(2,5);
+  state.debts.push({id,name,amount,reason,date});
+  const into = document.getElementById('d-into').value;
+  const time = new Date().toLocaleTimeString('en-US',{hour:'2-digit',minute:'2-digit'});
+  if (into==='Personal' || into==='CEK') {
+    state.entries.unshift({ id:id+'_in', date, time, type:'income', account:into, category:'loan received',
+      description:`Borrowed from ${name}${reason?' — '+reason:''}`, amount, project:'', supplier:'', client:'', debtId:id, synced:false });
+  } else if (into==='CashSavings') {
+    state.cashSavingsAdjustments.push({ id:id+'_in', amount, date, note:`Borrowed from ${name}`, debtLoan:id });
+  }
+  saveState(); closeModal('debt-modal'); renderAll();
+  showToast(`💳 Debt added: ${fmt(amount)} to ${name}`);
+}
+function deleteDebt(id) {
+  const d = getDebt(id); if (!d) return;
+  if (!confirm(`Delete the debt to ${d.name}?\n\nPayments already made stay in your history as expenses.`)) return;
+  state.debts = state.debts.filter(x=>x.id!==id);
+  state.deletedIds.push(id);
+  saveState(); closeModal('debt-modal'); renderAll(); showToast('Debt deleted');
+}
+function startDebtPayment(id) {
+  showPage('add'); setFormType('transfer');
+  document.getElementById('t-from').value = 'Personal';
+  document.getElementById('t-to').value = 'Debt';
+  onTransferAccountChange();
+  document.getElementById('t-debt').value = id;
+  onTransferAccountChange();
+  const d = getDebt(id);
+  if (d) document.getElementById('t-amount').placeholder = String(getDebtRemaining(d));
+}
+function payDebt(amount, fromAccount) {
+  const d = getDebt(document.getElementById('t-debt').value);
+  if (!d) { showToast('Pick a debt to pay',true); return; }
+  const left = getDebtRemaining(d);
+  if (amount > left + 0.0001) { showToast(`Only ${fmt(left)} left on this debt`,true); return; }
+  const reason = document.getElementById('t-reason').value.trim();
+  const date = document.getElementById('t-date').value || new Date().toISOString().split('T')[0];
+  const time = new Date().toLocaleTimeString('en-US',{hour:'2-digit',minute:'2-digit'});
+  const id = 'dp_'+Date.now().toString(36);
+  if (fromAccount==='CashSavings') {
+    const avail = getCashSavingsTotal();
+    if (amount > avail) { showToast(`Only ${fmt(avail)} available in Cash Savings`,true); return; }
+    state.cashSavingsAdjustments.push({ id, amount:-amount, date, note: reason || `Debt payment to ${d.name}`, debtId:d.id });
+  } else {
+    state.entries.unshift({ id, date, time, type:'expense', account:fromAccount, category:'debt payment',
+      description: reason || `Debt payment to ${d.name}`, amount, project:'', supplier:'', client:'', debtId:d.id, synced:false });
+  }
+  saveState();
+  const nowLeft = getDebtRemaining(d);
+  showToast(nowLeft<=0.0001 ? `✅ Debt to ${d.name} fully paid!` : `✅ Paid ${fmt(amount)} to ${d.name} — ${fmt(nowLeft)} left`);
+  resetForm(); renderAll();
+  setTimeout(()=>showPage('home'),600);
+}
 
 function clearData() {
   if (!confirm('This clears ALL data on THIS DEVICE ONLY (does not affect your Google Sheets cloud backup or other devices). Continue?')) return;
