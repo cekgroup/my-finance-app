@@ -223,6 +223,8 @@
   .metal-date{font-size:11px;color:var(--text2);margin-top:2px}
   .metal-paid{font-size:14px;font-weight:700;color:var(--red)}
   ::-webkit-scrollbar{width:0}
+  .contact-pick-btn{flex:0 0 auto;margin-left:6px;padding:0 12px;border-radius:10px;border:1px solid var(--accent);background:transparent;color:var(--accent);font-size:13px;font-weight:600;cursor:pointer;height:42px}
+  .contact-pick-wrap{display:flex;align-items:center}
 </style>
 </head>
 <body>
@@ -3198,6 +3200,59 @@ async function resetKeepSavings() {
   renderAll();
   showToast('✅ Reset done — savings kept ('+fmt(cash)+' cash)');
 }
+// ─── PICK PHONE NUMBER FROM PHONE CONTACTS ─────────────────────────────────────
+// Adds a "📇 Contacts" button next to every phone field. Uses the browser's Contact Picker
+// (Android Chrome: on by default; iPhone Safari: Settings → Apps → Safari → Advanced →
+// Feature Flags → "Contact Picker API").
+function normalizeLebPhone(raw) {
+  let n = String(raw||'').replace(/[^\d+]/g,'');
+  if (n.startsWith('00')) n = '+'+n.slice(2);
+  if (n.startsWith('+')) return n;
+  if (n.startsWith('961')) return '+'+n;
+  if (n.startsWith('0')) n = n.slice(1);          // 03 123456 → 3123456
+  if (n.length===7 || n.length===8) return '+961'+n; // Lebanese local number
+  return n;
+}
+async function pickContactInto(input) {
+  const supported = ('contacts' in navigator) && navigator.contacts && navigator.contacts.select;
+  if (!supported) {
+    alert('Your browser has not allowed contact access yet.\n\nOn iPhone: open Settings → Apps → Safari → Advanced → Feature Flags, turn ON "Contact Picker API", then fully close and reopen My Finance.');
+    return;
+  }
+  try {
+    const res = await navigator.contacts.select(['name','tel'], {multiple:false});
+    if (!res || !res.length) return;
+    const c = res[0]; const tels = (c.tel||[]).filter(Boolean);
+    if (!tels.length) { showToast('That contact has no phone number', true); return; }
+    let tel = tels[0];
+    if (tels.length > 1) {
+      const list = tels.map((t,i)=>(i+1)+'. '+t).join('\n');
+      const ans = prompt(((c.name||[])[0]||'Contact')+' has several numbers:\n'+list+'\n\nType the number to use (1-'+tels.length+'):','1');
+      const i = parseInt(ans,10); if (!i || i<1 || i>tels.length) return;
+      tel = tels[i-1];
+    }
+    input.value = normalizeLebPhone(tel);
+    input.dispatchEvent(new Event('input',{bubbles:true}));
+    input.dispatchEvent(new Event('change',{bubbles:true}));
+    showToast('📇 '+(((c.name||[])[0])||'Contact')+' — '+input.value);
+  } catch(e) { showToast('Could not open contacts', true); }
+}
+function addContactButtons(root) {
+  (root||document).querySelectorAll('input[type="tel"]:not([data-cpick])').forEach(inp=>{
+    inp.setAttribute('data-cpick','1');
+    const btn = document.createElement('button');
+    btn.type='button'; btn.className='contact-pick-btn'; btn.textContent='📇 Contacts';
+    btn.onclick = (ev)=>{ ev.preventDefault(); ev.stopPropagation(); pickContactInto(inp); };
+    const parent = inp.parentNode;
+    if (getComputedStyle(parent).display==='flex') { parent.insertBefore(btn, inp.nextSibling); return; }
+    const wrap = document.createElement('div'); wrap.className='contact-pick-wrap';
+    parent.insertBefore(wrap, inp); wrap.appendChild(inp); wrap.appendChild(btn);
+    inp.style.flex='1';
+  });
+}
+new MutationObserver(()=>addContactButtons()).observe(document.body,{childList:true,subtree:true});
+addContactButtons();
+
 function clearData() {
   if (!confirm('This clears ALL data on THIS DEVICE ONLY (does not affect your Google Sheets cloud backup or other devices). Continue?')) return;
   state.entries=[]; state.savings=0; state.cekProjects=[]; state.clientPayments=[];
