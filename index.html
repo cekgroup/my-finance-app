@@ -1008,6 +1008,7 @@ let state = {
   clientPayments: [], // {id, client, project, amount, date, description}
   goldPurchases: [],  // {id, weight, paid, date, note}
   silverPurchases: [],// {id, weight, paid, date, note}
+  catRenames: { personal_expense:{} }, // {oldName:newName} — renamed personal expense categories, applied everywhere
   debts: [],           // {id, name, amount, reason, date} — money I owe; paid via Transfer → "Pay a debt"
   cashSavingsAdjustments: [], // {id, amount, date, note} — positive=deposit via transfer, negative=withdrawal via transfer
   budgets: {
@@ -1071,6 +1072,8 @@ function loadState() {
     if (!state.silverPurchases) state.silverPurchases = [];
     if (!state.cashSavingsAdjustments) state.cashSavingsAdjustments = [];
     if (!state.debts) state.debts = [];
+    if (!state.catRenames) state.catRenames = { personal_expense:{} };
+    if (!state.catRenames.personal_expense) state.catRenames.personal_expense = {};
     if (!state.deletedIds) state.deletedIds = [];
     if (!state.lastModified) state.lastModified = 0;
     if (!state.budgets.personal) state.budgets.personal = state.budgets.personal || {};
@@ -1078,6 +1081,7 @@ function loadState() {
     state.activeSupplierId = state.activeSupplierId || null;
     state.transferDirection = state.transferDirection || 'cek2personal';
     getDeviceId();
+    applyCatRenames();
   } catch(e) {}
 }
 
@@ -1309,7 +1313,7 @@ function renderPersonalBudget() {
   }).join('') || '<div style="color:var(--text3);font-size:13px;padding:8px 0">No personal expenses this month.</div>';
   document.getElementById('budget-edit').innerHTML = Object.keys(budgets).map(cat=>`
     <div class="setting-row">
-      <span class="setting-label">${catIcon(cat,'personal','expense')} ${cat}</span>
+      <span class="setting-label" style="cursor:pointer" onclick="renameBudgetCat('${cat.replace(/'/g,"\\'")}')">${catIcon(cat,'personal','expense')} ${cat} <span style="font-size:12px;opacity:.6">✏️</span></span>
       <div style="display:flex;gap:6px;align-items:center">
         <input type="number" value="${budgets[cat]}" style="width:80px;background:var(--bg3);border:1px solid var(--border);border-radius:6px;padding:5px 8px;color:var(--text);font-size:13px;font-family:inherit;text-align:right"
           onchange="updateBudget('personal','${cat}',this.value)">
@@ -1317,6 +1321,47 @@ function renderPersonalBudget() {
       </div>
     </div>`).join('');
 }
+// ─── RENAME BUDGET / EXPENSE CATEGORIES ───────────────────────────────────────
+function resolveCatName(name) {
+  const map = (state.catRenames&&state.catRenames.personal_expense)||{};
+  let n = name, guard = 0;
+  while (map[n] && map[n]!==n && guard++ < 20) n = map[n];
+  return n;
+}
+function personalExpCats() {
+  return DEFAULT_PERSONAL_EXP_CATS.map(c=>({ n: resolveCatName(c.n), i: c.i }));
+}
+// Makes entries, budgets and custom categories use the current names (also fixes old names arriving from sync)
+function applyCatRenames() {
+  const map = (state.catRenames&&state.catRenames.personal_expense)||{};
+  if (!Object.keys(map).length) return;
+  state.entries.forEach(e=>{ if (e.account==='Personal' && e.type==='expense' && e.category) { const r=resolveCatName(e.category); if (r!==e.category) e.category=r; } });
+  const b = state.budgets.personal, nb = {};
+  Object.keys(b).forEach(k=>{ const r=resolveCatName(k); if (k!==r && (r in b)) return; /* keep the current-name row in its place */ if (!(r in nb)) nb[r]=b[k]; });
+  state.budgets.personal = nb;
+  const cc = (state.customCats||{}).personal_expense||[];
+  cc.forEach(c=>{ c.n = resolveCatName(c.n); });
+  if (state.selectedCat) state.selectedCat = resolveCatName(state.selectedCat);
+}
+function renameBudgetCat(oldName) {
+  const raw = prompt(`Rename "${oldName}" to:`, oldName);
+  if (raw===null) return;
+  const newName = raw.trim().replace(/\s+/g,' ');
+  if (!newName || newName===oldName) return;
+  const taken = personalExpCats().some(c=>c.n===newName) || ((state.customCats.personal_expense||[]).some(c=>c.n===newName)) || (newName in state.budgets.personal);
+  if (taken) { showToast(`"${newName}" already exists — pick another name`, true); return; }
+  const map = state.catRenames.personal_expense;
+  delete map[newName];                                    // renaming back to an earlier name
+  Object.keys(map).forEach(k=>{ if (map[k]===oldName) map[k]=newName; });
+  map[oldName] = newName;
+  // keep the budget row in the same position
+  const nb = {}; Object.keys(state.budgets.personal).forEach(k=>{ nb[k===oldName?newName:k] = state.budgets.personal[k]; });
+  state.budgets.personal = nb;
+  applyCatRenames();
+  saveState(); renderAll();
+  showToast(`✏️ "${oldName}" is now "${newName}"`);
+}
+
 function updateBudget(key,cat,val) { state.budgets[key][cat]=parseFloat(val)||0; saveState(); showToast('Budget updated'); }
 
 // ─── CEK PROJECT TRACKER ──────────────────────────────────────────────────────
@@ -2639,7 +2684,7 @@ function getCatKey() {
 
 function getDefaultCats() {
   if (state.formAccount==='CEK') return state.formType==='income' ? DEFAULT_CEK_INC_CATS : DEFAULT_CEK_EXP_CATS;
-  return state.formType==='income' ? DEFAULT_PERSONAL_INC_CATS : DEFAULT_PERSONAL_EXP_CATS;
+  return state.formType==='income' ? DEFAULT_PERSONAL_INC_CATS : personalExpCats();
 }
 
 function renderCatContainer() {
@@ -2974,6 +3019,7 @@ function mergeState(local, remote) {
   merged.goldPurchases = mergeArraysById(local.goldPurchases, remote.goldPurchases, deletedIds).filter(e=>!deletedIds.includes(e.id));
   merged.silverPurchases = mergeArraysById(local.silverPurchases, remote.silverPurchases, deletedIds).filter(e=>!deletedIds.includes(e.id));
   merged.cashSavingsAdjustments = mergeArraysById(local.cashSavingsAdjustments, remote.cashSavingsAdjustments, deletedIds).filter(e=>!deletedIds.includes(e.id));
+  merged.catRenames = { personal_expense: Object.assign({}, ((remote.catRenames||{}).personal_expense)||{}, ((local.catRenames||{}).personal_expense)||{}) };
   merged.debts = mergeArraysById(local.debts, remote.debts, deletedIds).filter(e=>!deletedIds.includes(e.id));
   merged.cekProjects = mergeProjects(local.cekProjects, remote.cekProjects, deletedIds).filter(p=>!deletedIds.includes(p.id));
   merged.projects = mergeStringArrays(local.projects, remote.projects);
@@ -3018,6 +3064,7 @@ async function pullAndMerge(showFeedback) {
     if (data.status === 'ok' && data.state) {
       const merged = mergeState(state, data.state);
       Object.assign(state, merged);
+      applyCatRenames();
       try { localStorage.setItem('financeState_v2', JSON.stringify(state)); } catch(e) {}
       renderAll();
       if (showFeedback) showToast('✅ Synced with cloud — all devices up to date');
@@ -3058,7 +3105,7 @@ function catIcon(name, acctKey, type) {
   const defaults = acctKey==='cek'
     ? (type==='income'?DEFAULT_CEK_INC_CATS:DEFAULT_CEK_EXP_CATS)
     : (type==='income'?DEFAULT_PERSONAL_INC_CATS:DEFAULT_PERSONAL_EXP_CATS);
-  const found = defaults.find(c=>c.n===name);
+  const found = (acctKey==='personal'&&type==='expense' ? personalExpCats() : defaults).find(c=>c.n===name);
   if (found) return found.i;
   const key = `${acctKey}_${type}`;
   const custom = (state.customCats[key]||[]).find(c=>c.n===name);
@@ -3347,7 +3394,7 @@ addContactButtons();
 // ─── AUTO-UPDATE ──────────────────────────────────────────────────────────────
 // iPhone home-screen apps can keep an old copy of the app. On open (and when switching back
 // to the app) we fetch the live file, bypassing the cache, and reload if the version changed.
-const APP_VERSION = '2026-12-04.4';
+const APP_VERSION = '2026-12-04.5';
 try { document.getElementById('app-version').textContent = APP_VERSION; } catch(e) {}
 async function checkForAppUpdate() {
   try {
