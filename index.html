@@ -244,6 +244,11 @@
   .debt-hist{font-size:12px;color:var(--text2);padding:6px 0 2px;display:none}
   .debt-hist.open{display:block}
   .debt-hist div{display:flex;justify-content:space-between;padding:3px 0}
+  .bal-card{background:linear-gradient(135deg,rgba(108,99,255,.18),rgba(108,99,255,.05));border:1px solid rgba(108,99,255,.35);border-radius:var(--radius-sm);padding:14px;cursor:pointer}
+  .bal-card.cek{background:linear-gradient(135deg,rgba(91,160,255,.18),rgba(91,160,255,.05));border-color:rgba(91,160,255,.35)}
+  .bal-value{font-size:22px;font-weight:800;letter-spacing:-.5px;margin:2px 0 4px}
+  .bal-sub{font-size:11px;color:var(--text2)}
+  .bal-sub b{color:var(--text);font-weight:600}
 </style>
 </head>
 <body>
@@ -263,6 +268,18 @@
 
     <!-- HOME -->
     <div class="page active" id="page-home">
+      <div class="grid2">
+        <div class="bal-card" onclick="openBalanceModal('Personal')">
+          <div class="mini-label">👤 Personal balance</div>
+          <div class="bal-value" id="h-pbal">$0</div>
+          <div class="bal-sub" id="h-pbal-sub">from previous months: $0 ✏️</div>
+        </div>
+        <div class="bal-card cek" onclick="openBalanceModal('CEK')">
+          <div class="mini-label">🏗️ CEK balance</div>
+          <div class="bal-value" id="h-cbal">$0</div>
+          <div class="bal-sub" id="h-cbal-sub">from previous months: $0 ✏️</div>
+        </div>
+      </div>
       <div class="grid2">
         <div class="mini-card"><div class="mini-label">💰 Personal inc.</div><div class="mini-value green" id="h-pinc">$0</div></div>
         <div class="mini-card"><div class="mini-label">💸 Personal exp.</div><div class="mini-value red" id="h-pexp">$0</div></div>
@@ -776,6 +793,23 @@
   </div>
 </div>
 
+<!-- BALANCE MODAL -->
+<div class="modal-overlay" id="balance-modal" onclick="closeModal('balance-modal',event)">
+  <div class="modal-sheet">
+    <div class="modal-handle"></div>
+    <div class="modal-title" id="bal-modal-title">Personal balance</div>
+    <div id="bal-modal-info" style="background:rgba(108,99,255,.1);border-radius:var(--radius-sm);padding:12px;margin-bottom:14px;font-size:13px;color:var(--text2);line-height:1.5"></div>
+    <div class="form-group">
+      <label class="form-label" id="bal-modal-label">Money carried into this month ($)</label>
+      <input type="number" inputmode="decimal" class="form-input amount-input" id="bal-amount" placeholder="0">
+      <div style="font-size:11px;color:var(--text3);margin-top:6px">Enter what you actually had at the start of this month. Later months will carry on from this number automatically.</div>
+    </div>
+    <button class="submit-btn" onclick="saveBalance()">Save</button>
+    <button class="btn-secondary" id="bal-clear-btn" onclick="clearBalance()">↺ Go back to calculated amount</button>
+    <button class="btn-secondary" onclick="closeModal('balance-modal')">Cancel</button>
+  </div>
+</div>
+
 <!-- DEBT MODAL -->
 <div class="modal-overlay" id="debt-modal" onclick="closeModal('debt-modal',event)">
   <div class="modal-sheet">
@@ -1008,6 +1042,7 @@ let state = {
   clientPayments: [], // {id, client, project, amount, date, description}
   goldPurchases: [],  // {id, weight, paid, date, note}
   silverPurchases: [],// {id, weight, paid, date, note}
+  openingBalances: {}, // { Personal:{month:'2026-12', amount, updatedAt}, CEK:{...} } — balance set by hand at the start of a month
   catRenames: { personal_expense:{} }, // {oldName:newName} — renamed personal expense categories, applied everywhere
   debts: [],           // {id, name, amount, reason, date} — money I owe; paid via Transfer → "Pay a debt"
   cashSavingsAdjustments: [], // {id, amount, date, note} — positive=deposit via transfer, negative=withdrawal via transfer
@@ -1072,6 +1107,7 @@ function loadState() {
     if (!state.silverPurchases) state.silverPurchases = [];
     if (!state.cashSavingsAdjustments) state.cashSavingsAdjustments = [];
     if (!state.debts) state.debts = [];
+    if (!state.openingBalances) state.openingBalances = {};
     if (!state.catRenames) state.catRenames = { personal_expense:{} };
     if (!state.catRenames.personal_expense) state.catRenames.personal_expense = {};
     if (!state.deletedIds) state.deletedIds = [];
@@ -1190,6 +1226,7 @@ function renderHome() {
   set('h-cexp', fmt(ce), 'yellow');
   set('h-cnet', fmt(ci-ce), ''); document.getElementById('h-cnet').style.color=(ci-ce)>=0?'var(--green)':'var(--red)';
   document.getElementById('h-transfers').textContent = fmt(transfers);
+  renderBalances(pi-pe, ci-ce);
   renderDebts();
 
   // Alerts — personal only (exclude transfer categories from budget tracking)
@@ -3020,6 +3057,12 @@ function mergeState(local, remote) {
   merged.silverPurchases = mergeArraysById(local.silverPurchases, remote.silverPurchases, deletedIds).filter(e=>!deletedIds.includes(e.id));
   merged.cashSavingsAdjustments = mergeArraysById(local.cashSavingsAdjustments, remote.cashSavingsAdjustments, deletedIds).filter(e=>!deletedIds.includes(e.id));
   merged.catRenames = { personal_expense: Object.assign({}, ((remote.catRenames||{}).personal_expense)||{}, ((local.catRenames||{}).personal_expense)||{}) };
+  merged.openingBalances = {};
+  ['Personal','CEK'].forEach(a=>{
+    const l=(local.openingBalances||{})[a], r=(remote.openingBalances||{})[a];
+    const pick = !l ? r : !r ? l : ((r.updatedAt||0) > (l.updatedAt||0) ? r : l);
+    if (pick) merged.openingBalances[a] = pick; // newest wins (a "cleared" marker also syncs)
+  });
   merged.debts = mergeArraysById(local.debts, remote.debts, deletedIds).filter(e=>!deletedIds.includes(e.id));
   merged.cekProjects = mergeProjects(local.cekProjects, remote.cekProjects, deletedIds).filter(p=>!deletedIds.includes(p.id));
   merged.projects = mergeStringArrays(local.projects, remote.projects);
@@ -3394,7 +3437,7 @@ addContactButtons();
 // ─── AUTO-UPDATE ──────────────────────────────────────────────────────────────
 // iPhone home-screen apps can keep an old copy of the app. On open (and when switching back
 // to the app) we fetch the live file, bypassing the cache, and reload if the version changed.
-const APP_VERSION = '2026-12-04.5';
+const APP_VERSION = '2026-12-04.6';
 try { document.getElementById('app-version').textContent = APP_VERSION; } catch(e) {}
 async function checkForAppUpdate() {
   try {
@@ -3411,6 +3454,69 @@ async function checkForAppUpdate() {
 }
 checkForAppUpdate();
 document.addEventListener('visibilitychange',()=>{ if (document.visibilityState==='visible') checkForAppUpdate(); });
+
+// ─── RUNNING BALANCES (carried from month to month) ───────────────────────────
+// Carried into month M = (balance you set by hand for an earlier/same month, if any) + net of every entry
+// between that month and M. Without a hand-set balance it's simply the net of every entry before M.
+function monthNet(account, filterFn) {
+  return state.entries.filter(e=>e.account===account && e.date && filterFn(e.date.slice(0,7)))
+    .reduce((s,e)=>s + (e.type==='income' ? e.amount : e.type==='expense' ? -e.amount : 0), 0);
+}
+function activeOpening(account, month) {
+  const o = (state.openingBalances||{})[account];
+  return (o && !o.cleared && o.month <= month) ? o : null;
+}
+function getCarriedBalance(account, month) {
+  const o = activeOpening(account, month);
+  if (o) return o.amount + monthNet(account, m => m>=o.month && m<month);
+  return monthNet(account, m => m<month);
+}
+function prevMonthLabel(month) {
+  const [y,m] = month.split('-').map(Number);
+  return new Date(y, m-2, 1).toLocaleDateString('en-US',{month:'short'});
+}
+function renderBalances(pNet, cNet) {
+  const M = state.currentMonth;
+  [['Personal','h-pbal',pNet],['CEK','h-cbal',cNet]].forEach(([acct,id,net])=>{
+    const carried = getCarriedBalance(acct, M), bal = carried + net;
+    const el = document.getElementById(id); if (!el) return;
+    el.textContent = fmt(bal);
+    el.style.color = bal<0 ? 'var(--red)' : '';
+    const o = activeOpening(acct, M);
+    const tag = (o && o.month===M) ? 'set by you' : 'from '+prevMonthLabel(M);
+    document.getElementById(id+'-sub').innerHTML = `${tag}: <b>${fmt(carried)}</b> ${net>=0?'+':'−'} this month ${fmt(Math.abs(net))} ✏️`;
+  });
+}
+let balanceAccount = 'Personal';
+function openBalanceModal(acct) {
+  balanceAccount = acct;
+  const M = state.currentMonth;
+  const [y,m] = M.split('-').map(Number);
+  const monthName = new Date(y,m-1,1).toLocaleDateString('en-US',{month:'long',year:'numeric'});
+  const carried = getCarriedBalance(acct, M);
+  const o = (state.openingBalances||{})[acct];
+  const label = acct==='CEK' ? '🏗️ CEK' : '👤 Personal';
+  document.getElementById('bal-modal-title').textContent = `${label} balance`;
+  document.getElementById('bal-modal-label').textContent = `Money in ${acct==='CEK'?'CEK':'Personal'} at the start of ${monthName} ($)`;
+  document.getElementById('bal-modal-info').innerHTML = (o && !o.cleared)
+    ? `You set this balance by hand for <b>${new Date(o.month+'-01T00:00:00').toLocaleDateString('en-US',{month:'long',year:'numeric'})}</b>: ${fmt(o.amount)}. Every month after it carries on from there.<br>Carried into ${monthName}: <b>${fmt(carried)}</b>.`
+    : `Calculated from all your entries before ${monthName}: <b>${fmt(carried)}</b>.<br>If that's not what you really had, type the correct amount below.`;
+  document.getElementById('bal-amount').value = Math.round(carried*100)/100;
+  document.getElementById('bal-clear-btn').style.display = (o && !o.cleared) ? 'block' : 'none';
+  document.getElementById('balance-modal').classList.add('open');
+}
+function saveBalance() {
+  const v = parseFloat(document.getElementById('bal-amount').value);
+  if (isNaN(v)) { showToast('Enter an amount (0 is fine)', true); return; }
+  state.openingBalances[balanceAccount] = { month: state.currentMonth, amount: v, updatedAt: Date.now() };
+  saveState(); closeModal('balance-modal'); renderAll();
+  showToast(`✅ ${balanceAccount} balance set: ${fmt(v)} at start of month`);
+}
+function clearBalance() {
+  state.openingBalances[balanceAccount] = { cleared: true, updatedAt: Date.now() };
+  saveState(); closeModal('balance-modal'); renderAll();
+  showToast('Back to the calculated balance');
+}
 
 // ─── DEBTS ────────────────────────────────────────────────────────────────────
 // A debt is what I owe someone. Paying it = Transfer → "Pay a debt": the money leaves the chosen
